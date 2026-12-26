@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎮 Half Punch Hub
+# Half Punch
 
 **สคริปต์ UI สำหรับ Half Punch (Roblox)**
 
