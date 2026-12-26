@@ -1,8 +1,8 @@
 <div align="center">
 
-# 👊 Half Punch Hub
+# 🎮 Half Punch Hub
 
-**สคริปต์ UI สำหรับ Half Punch (Roblox) — เรียบ ใช้งานง่าย พร้อมปุ่มลัด**
+**สคริปต์ UI สำหรับ Half Punch (Roblox)**
 
 ![Game](https://img.shields.io/badge/Game-Half%20Punch-purple?style=for-the-badge)
 ![PlaceId](https://img.shields.io/badge/PlaceId-73547227876007-blue?style=for-the-badge)
