@@ -1,0 +1,684 @@
+-- ==========================================
+-- Half Punch Hub — StarHub UI (Part 1/3)
+-- ==========================================
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local UserInputService = game:GetService("UserInputService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+if game.PlaceId ~= 73547227876007 then
+    game:GetService("Players").LocalPlayer:Kick("Half Punch Hub: สคริปต์นี้ใช้สำหรับ Half Punch เท่านั้น")
+    return
+end
+
+local env = (getgenv and getgenv()) or _G
+local LocalPlayer = Players.LocalPlayer
+
+if env.__HalfPunchCleanup then
+    pcall(env.__HalfPunchCleanup)
+    env.__HalfPunchCleanup = nil
+end
+
+local conns = {}
+local function track(c)
+    conns[#conns + 1] = c
+    return c
+end
+
+-- ==========================================
+-- 1) State
+-- ==========================================
+local State = {
+    KillAura = false,
+    AutoGuard = false,
+    UnbreakBalance = true,
+    NoWallSlam = true,
+    OutgoingSpeed = 90,
+    IncomingMult = 0.2,
+    AuraRange = 10.5,
+    AuraCooldown = 0.13,
+    AuraTargetPart = "Head",
+    GuardRange = 12,
+
+    SpeedEnabled = false,
+    SpeedMult = 1.65,
+    JumpEnabled = false,
+    JumpMult = 1.5,
+    Fly = false,
+    FlySpeed = 45,
+    AirControl = false,
+    Noclip = false,
+
+    InfiniteStamina = true,
+
+    LastAura = 0,
+    LastGuard = 0,
+    Hits = 0,
+    Guards = 0,
+    ConfigClone = nil,
+    ControllerMod = nil,
+    FlyBV = nil,
+    FlyBG = nil,
+    NoclipConns = {},
+    StatusText = "พร้อมทำงาน",
+}
+
+-- ==========================================
+-- 2) ค้นหา Config & Controller
+-- ==========================================
+local HalfPunchFolder = ReplicatedStorage:FindFirstChild("HalfPunch")
+local ConfigModule = HalfPunchFolder and HalfPunchFolder:FindFirstChild("Config")
+local ControllerModule = HalfPunchFolder and HalfPunchFolder:FindFirstChild("Controller")
+
+local function ResolveModule(mod)
+    if not mod then return nil end
+    if mod:IsA("ModuleScript") then
+        local ok, res = pcall(require, mod)
+        if ok then return res end
+    end
+    return mod
+end
+
+local Config = ResolveModule(ConfigModule)
+local Controller = ResolveModule(ControllerModule)
+
+-- ==========================================
+-- 3) Deep Clone & Config Changes
+-- ==========================================
+local function DeepClone(t)
+    if type(t) ~= "table" then return t end
+    local clone = {}
+    for k, v in pairs(t) do
+        clone[k] = DeepClone(v)
+    end
+    return setmetatable(clone, getmetatable(t))
+end
+
+local function ApplyConfigChanges()
+    if not Config then return end
+    if not State.ConfigClone then
+        State.ConfigClone = DeepClone(Config)
+    end
+    local c = State.ConfigClone
+    pcall(function()
+        if c.Movement then
+            if c.Movement.WalkSpeed ~= nil then
+                c.Movement.WalkSpeed = State.SpeedEnabled and (21 * State.SpeedMult) or 21
+            end
+            if c.Movement.JumpPower ~= nil then
+                c.Movement.JumpPower = State.JumpEnabled and (50 * State.JumpMult) or 50
+            end
+            if c.Movement.AirControl ~= nil then
+                c.Movement.AirControl = State.AirControl
+            end
+        end
+        if c.Combat then
+            if c.Combat.InfiniteStamina ~= nil then
+                c.Combat.InfiniteStamina = State.InfiniteStamina
+            end
+            if c.Combat.OutgoingSpeed ~= nil then
+                c.Combat.OutgoingSpeed = State.OutgoingSpeed
+            end
+            if c.Combat.IncomingMultiplier ~= nil then
+                c.Combat.IncomingMultiplier = State.IncomingMult
+            end
+        end
+    end)
+end
+
+-- ==========================================
+-- 4) Hook Controller
+-- ==========================================
+local function HookController()
+    if not Controller or State.ControllerMod then return end
+    local mod = {}
+
+    if type(Controller._spend) == "function" then
+        mod._spend = function(self, ...)
+            if State.InfiniteStamina then return true end
+            return Controller._spend(self, ...)
+        end
+    end
+
+    if type(Controller._detectBodyHits) == "function" then
+        mod._detectBodyHits = function(self, ...)
+            if State.NoWallSlam then return end
+            return Controller._detectBodyHits(self, ...)
+        end
+    end
+
+    if type(Controller.receiveHit) == "function" then
+        mod.receiveHit = function(self, hitData, ...)
+            if State.UnbreakBalance and hitData then
+                pcall(function()
+                    hitData.balanceDamage = 0
+                    hitData.stagger = false
+                end)
+            end
+            return Controller.receiveHit(self, hitData, ...)
+        end
+    end
+
+    for name, fn in pairs(mod) do
+        pcall(function() Controller[name] = fn end)
+    end
+    State.ControllerMod = mod
+end
+
+ApplyConfigChanges()
+HookController()
+
+-- ==========================================
+-- 5) Kill Aura & Auto Guard
+-- ==========================================
+local function GetEnemies()
+    local list = {}
+    local seen = {}
+    local myChar = LocalPlayer.Character
+
+    for _, obj in ipairs(CollectionService:GetTagged("HP_Fighter")) do
+        local char = obj:IsA("Model") and obj or obj:FindFirstAncestorOfClass("Model")
+        if char and char ~= myChar and not seen[char] then
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                seen[char] = true
+                list[#list + 1] = char
+            end
+        end
+    end
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and plr.Character ~= myChar and not seen[plr.Character] then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                seen[plr.Character] = true
+                list[#list + 1] = plr.Character
+            end
+        end
+    end
+
+    return list
+end
+
+local function GetTargetPart(char, partName)
+    return char:FindFirstChild(partName)
+        or char:FindFirstChild("Head")
+        or char:FindFirstChild("HumanoidRootPart")
+end
+
+local function WrapOnHit()
+    if not getgc then return end
+    pcall(function()
+        for _, obj in ipairs(getgc(true)) do
+            if type(obj) == "table"
+                and obj.opts
+                and type(obj.opts.onHit) == "function"
+                and obj.char == LocalPlayer.Character
+                and not obj.__vexariWrapped
+            then
+                obj.__vexariWrapped = true
+                local oldOnHit = obj.opts.onHit
+                obj.opts.onHit = function(hitData, ...)
+                    if hitData then
+                        pcall(function()
+                            if hitData.velocity then
+                                hitData.velocity = hitData.velocity.Unit * State.OutgoingSpeed
+                            end
+                            if hitData.damage then
+                                hitData.damage = hitData.damage * 2
+                            end
+                        end)
+                    end
+                    State.Hits = State.Hits + 1
+                    return oldOnHit(hitData, ...)
+                end
+            end
+        end
+    end)
+end
+
+local function TriggerAttack()
+    local char = LocalPlayer.Character
+    if not char then return end
+
+    local btn = char:FindFirstChild("AttackButton", true)
+        or LocalPlayer.PlayerGui:FindFirstChild("AttackButton", true)
+    if btn and firesignal then
+        pcall(function()
+            if btn.MouseButton1Click then firesignal(btn.MouseButton1Click) end
+            if btn.MouseButton1Down then firesignal(btn.MouseButton1Down) end
+            if btn.MouseButton1Up then firesignal(btn.MouseButton1Up) end
+        end)
+        return
+    end
+
+    pcall(function()
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+        task.wait(0.02)
+        VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+    end)
+end
+
+local function CheckAutoGuard()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local head = char:FindFirstChild("Head")
+    if not head then return end
+    if tick() - State.LastGuard < 0.1 then return end
+
+    for _, enemy in ipairs(GetEnemies()) do
+        local arm = enemy:FindFirstChild("Left Arm")
+            or enemy:FindFirstChild("Right Arm")
+            or enemy:FindFirstChild("LeftHand")
+            or enemy:FindFirstChild("RightHand")
+        if arm and arm:IsA("BasePart") then
+            local offset = head.Position - arm.Position
+            local dist = offset.Magnitude
+            if dist <= State.GuardRange then
+                local vel = arm.AssemblyLinearVelocity
+                if vel:Dot(offset.Unit) > 4 then
+                    State.LastGuard = tick()
+                    State.Guards = State.Guards + 1
+
+                    local prompt = char:FindFirstChild("GuardPrompt", true)
+                    if prompt and fireproximityprompt then
+                        pcall(fireproximityprompt, prompt)
+                    end
+
+                    local guardBtn = char:FindFirstChild("GuardButton", true)
+                        or LocalPlayer.PlayerGui:FindFirstChild("GuardButton", true)
+                    if guardBtn and firesignal then
+                        pcall(function()
+                            if guardBtn.MouseButton1Down then firesignal(guardBtn.MouseButton1Down) end
+                            if guardBtn.MouseButton1Up then firesignal(guardBtn.MouseButton1Up) end
+                        end)
+                    end
+                    break
+                end
+            end
+        end
+    end
+end
+
+-- ==========================================
+-- 6) Combat Loop
+-- ==========================================
+track(RunService.Heartbeat:Connect(function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    if State.KillAura and tick() - State.LastAura >= State.AuraCooldown then
+        local best, bestDist = nil, State.AuraRange
+        for _, enemy in ipairs(GetEnemies()) do
+            local target = GetTargetPart(enemy, State.AuraTargetPart)
+            if target then
+                local d = (target.Position - hrp.Position).Magnitude
+                if d < bestDist then best, bestDist = enemy, d end
+            end
+        end
+
+        if best then
+            local target = GetTargetPart(best, State.AuraTargetPart)
+            if target then
+                local flatTarget = Vector3.new(target.Position.X, hrp.Position.Y, target.Position.Z)
+                if (flatTarget - hrp.Position).Magnitude > 0.1 then
+                    hrp.CFrame = CFrame.lookAt(hrp.Position, flatTarget)
+                end
+                State.LastAura = tick()
+                TriggerAttack()
+            end
+        end
+    end
+
+    if State.AutoGuard then
+        CheckAutoGuard()
+    end
+end))
+
+-- ==========================================
+-- 7) Speed & Jump
+-- ==========================================
+track(RunService.Heartbeat:Connect(function()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    if State.SpeedEnabled then hum.WalkSpeed = 21 * State.SpeedMult end
+    if State.JumpEnabled then hum.JumpPower = 50 * State.JumpMult end
+end))
+
+-- ==========================================
+-- 8) Fly
+-- ==========================================
+local function StartFly()
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return end
+
+    if State.FlyBV then pcall(function() State.FlyBV:Destroy() end) end
+    if State.FlyBG then pcall(function() State.FlyBG:Destroy() end) end
+
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "HalfPunchFlyBV"
+    bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    bv.Velocity = Vector3.zero
+    bv.Parent = hrp
+    State.FlyBV = bv
+
+    local bg = Instance.new("BodyGyro")
+    bg.Name = "HalfPunchFlyBG"
+    bg.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+    bg.P = 1000
+    bg.D = 50
+    bg.CFrame = hrp.CFrame
+    bg.Parent = hrp
+    State.FlyBG = bg
+end
+
+local function StopFly()
+    if State.FlyBV then pcall(function() State.FlyBV:Destroy() end); State.FlyBV = nil end
+    if State.FlyBG then pcall(function() State.FlyBG:Destroy() end); State.FlyBG = nil end
+end
+
+track(RunService.RenderStepped:Connect(function()
+    if not State.Fly then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:FindFirstChild("HumanoidRootPart")
+    local cam = workspace.CurrentCamera
+    if not hrp or not cam then return end
+
+    if not State.FlyBV or not State.FlyBV.Parent then StartFly() end
+
+    if State.FlyBV and State.FlyBV.Parent then
+        local move = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.Space) then move += Vector3.new(0, 1, 0) end
+        if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then move -= Vector3.new(0, 1, 0) end
+
+        if move.Magnitude > 0 then
+            State.FlyBV.Velocity = move.Unit * State.FlySpeed
+        else
+            State.FlyBV.Velocity = Vector3.zero
+        end
+    end
+
+    if State.FlyBG and State.FlyBG.Parent then
+        State.FlyBG.CFrame = cam.CFrame
+    end
+end))
+
+-- ==========================================
+-- 9) Noclip
+-- ==========================================
+local function ApplyNoclipParts()
+    local char = LocalPlayer.Character
+    if not char then return end
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") and part.CanCollide then
+            part.CanCollide = false
+        end
+    end
+end
+
+local function SetNoclip(enabled)
+    if enabled then
+        ApplyNoclipParts()
+        local conn = RunService.Stepped:Connect(function()
+            if State.Noclip then ApplyNoclipParts() end
+        end)
+        State.NoclipConns[#State.NoclipConns + 1] = conn
+    else
+        for _, conn in ipairs(State.NoclipConns) do
+            pcall(function() conn:Disconnect() end)
+        end
+        State.NoclipConns = {}
+    end
+end
+
+-- ==========================================
+-- 10) Air Control
+-- ==========================================
+track(RunService.Heartbeat:Connect(function()
+    if not State.AirControl then return end
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if not hum then return end
+
+    if hum:GetState() == Enum.HumanoidStateType.Freefall then
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        local cam = workspace.CurrentCamera
+        if not hrp or not cam then return end
+        local move = Vector3.zero
+        if UserInputService:IsKeyDown(Enum.KeyCode.W) then move += cam.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.S) then move -= cam.CFrame.LookVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.A) then move -= cam.CFrame.RightVector end
+        if UserInputService:IsKeyDown(Enum.KeyCode.D) then move += cam.CFrame.RightVector end
+        if move.Magnitude > 0 then
+            local vel = hrp.AssemblyLinearVelocity
+            hrp.AssemblyLinearVelocity = Vector3.new(
+                move.Unit.X * math.max(vel.Magnitude, 16),
+                vel.Y,
+                move.Unit.Z * math.max(vel.Magnitude, 16)
+            )
+        end
+    end
+end))
+
+-- ==========================================
+-- 11) Respawn & Periodic Hooks
+-- ==========================================
+track(LocalPlayer.CharacterAdded:Connect(function()
+    task.wait(0.5)
+    if State.Noclip then ApplyNoclipParts() end
+    if State.Fly then StartFly() end
+end))
+
+track(task.spawn(function()
+    while task.wait(2) do
+        pcall(WrapOnHit)
+        ApplyConfigChanges()
+        HookController()
+    end
+end))
+
+-- ==========================================
+-- 12) โหลด StarHub UI (ลิงก์ที่ถูกต้อง)
+-- ==========================================
+local StarHubUI = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/STARLARP/StarHub-UI/main/StarHubUI.lua"
+))()
+
+if not StarHubUI then
+    warn("[HalfPunch] โหลด StarHub UI ไม่สำเร็จ")
+    return
+end
+
+-- ==========================================
+-- 13) สร้าง Window
+-- ==========================================
+local Window = StarHubUI:CreateWindow({
+    Title = "Half Punch Hub",
+    SubTitle = "StarHub UI Edition",
+    Size = UDim2.new(0, 720, 0, 485),
+    ToggleKey = Enum.KeyCode.RightControl,
+})
+
+-- Navigation Header
+Window:AddNavHeader("MODULES", 1)
+
+-- ==========================================
+-- 14) สร้าง Tabs
+-- ==========================================
+local CombatTab = Window:CreateTab({
+    Title = "ต่อสู้",
+    IconId = StarHubUI.Icons.Combat,
+    BadgeText = "PvP",
+    LayoutOrder = 2,
+})
+
+local MoveTab = Window:CreateTab({
+    Title = "การเคลื่อนที่",
+    IconId = StarHubUI.Icons.Zap,
+    BadgeText = "MOV",
+    LayoutOrder = 3,
+})
+
+local PlayerTab = Window:CreateTab({
+    Title = "ผู้เล่น",
+    IconId = StarHubUI.Icons.User,
+    LayoutOrder = 4,
+})
+
+-- ==========================================
+-- 15) สร้าง GroupBoxes (2 คอลัมน์)
+-- ==========================================
+local AuraBox = CombatTab:CreateGroupBox("Left", "KILL AURA", "AUTO", StarHubUI.Icons.Combat)
+local GuardBox = CombatTab:CreateGroupBox("Right", "AUTO GUARD", "DEF", StarHubUI.Icons.Shield)
+local HitBox = CombatTab:CreateGroupBox("Left", "แรงกระแทก & ป้องกัน", "MOD", StarHubUI.Icons.Zap)
+
+local SpeedBox = MoveTab:CreateGroupBox("Left", "ความเร็ว & กระโดด", "SPD", StarHubUI.Icons.Zap)
+local FlyBox = MoveTab:CreateGroupBox("Right", "บิน & ทะลุ", "FLY", StarHubUI.Icons.Zap)
+
+local StamBox = PlayerTab:CreateGroupBox("Left", "Stamina & ระบบ", "SYS", StarHubUI.Icons.User)
+
+-- ==========================================
+-- 16) Controls (API ตรงตามเอกสาร)
+-- ==========================================
+
+-- Aura Box
+AuraBox:AddToggle("Kill Aura", "ชกศัตรูที่อยู่ในระยะอัตโนมัติ", false, function(state)
+    State.KillAura = state
+end)
+
+AuraBox:AddSlider("ระยะ Aura", 3, 25, 10.5, "STUDS", function(value)
+    State.AuraRange = value
+end)
+
+AuraBox:AddSlider("คูลดาวน์ Aura", 0.05, 1, 0.13, "s", function(value)
+    State.AuraCooldown = value
+end)
+
+AuraBox:AddDropdown("จุดเล็งเป้า", { "Head", "Torso", "HumanoidRootPart" }, "Head", function(selected)
+    State.AuraTargetPart = selected
+end)
+
+-- Guard Box
+GuardBox:AddToggle("Auto Guard", "ป้องกันเมื่อแขนศัตรูวิ่งเข้าหาหัว", false, function(state)
+    State.AutoGuard = state
+end)
+
+GuardBox:AddSlider("ระยะ Guard", 5, 20, 12, "STUDS", function(value)
+    State.GuardRange = value
+end)
+
+-- Hit Box
+HitBox:AddSlider("แรงส่งออก", 30, 200, 90, "SPD", function(value)
+    State.OutgoingSpeed = value
+    ApplyConfigChanges()
+end)
+
+HitBox:AddSlider("ตัวคูณแรงรับ", 0, 1, 0.2, "x", function(value)
+    State.IncomingMult = value
+    ApplyConfigChanges()
+end)
+
+HitBox:AddToggle("ไม่เสีย Balance", "ไม่โดนกระแทกจนเสียการทรงตัว", true, function(state)
+    State.UnbreakBalance = state
+end)
+
+HitBox:AddToggle("ไม่กระแทกกำแพง", "ไม่โดนกระแทกกำแพง", true, function(state)
+    State.NoWallSlam = state
+end)
+
+-- Speed Box
+SpeedBox:AddToggle("เพิ่มความเร็ว", "เพิ่ม WalkSpeed", false, function(state)
+    State.SpeedEnabled = state
+    ApplyConfigChanges()
+end)
+
+SpeedBox:AddSlider("ตัวคูณความเร็ว", 1, 3, 1.65, "x", function(value)
+    State.SpeedMult = value
+    ApplyConfigChanges()
+end)
+
+SpeedBox:AddToggle("เพิ่มความแรงกระโดด", "เพิ่ม JumpPower", false, function(state)
+    State.JumpEnabled = state
+    ApplyConfigChanges()
+end)
+
+SpeedBox:AddSlider("ตัวคูณกระโดด", 1, 3, 1.5, "x", function(value)
+    State.JumpMult = value
+    ApplyConfigChanges()
+end)
+
+-- Fly Box
+FlyBox:AddToggle("บิน (Fly)", "บินได้ด้วย WASD + Space/LCtrl", false, function(state)
+    State.Fly = state
+    if state then StartFly() else StopFly() end
+end)
+
+FlyBox:AddSlider("ความเร็วบิน", 20, 100, 45, "SPD", function(value)
+    State.FlySpeed = value
+end)
+
+FlyBox:AddToggle("Noclip", "เดินทะลุกำแพง/วัตถุ", false, function(state)
+    State.Noclip = state
+    SetNoclip(state)
+end)
+
+FlyBox:AddToggle("Air Control", "ควบคุมตัวกลางอากาศได้อิสระ", false, function(state)
+    State.AirControl = state
+    ApplyConfigChanges()
+end)
+
+-- Stamina Box
+StamBox:AddToggle("Infinite Stamina", "Stamina ไม่ลดเมื่อใช้", true, function(state)
+    State.InfiniteStamina = state
+    ApplyConfigChanges()
+end)
+
+-- Status Notification (อัปเดตทุก 5 วิ)
+track(task.spawn(function()
+    while task.wait(5) do
+        pcall(function()
+            StarHubUI:Notify({
+                Title = "Half Punch Hub",
+                Content = string.format("Hits: %d | Guards: %d | Config: %s | Controller: %s",
+                    State.Hits, State.Guards,
+                    Config and "✓" or "✗",
+                    Controller and "✓" or "✗"),
+                Duration = 3,
+                Badge = "STATUS",
+            })
+        end)
+    end
+end))
+
+-- ==========================================
+-- 17) Cleanup
+-- ==========================================
+env.__HalfPunchCleanup = function()
+    for _, c in ipairs(conns) do
+        pcall(function() if c.Disconnect then c:Disconnect() end end)
+    end
+    StopFly()
+    SetNoclip(false)
+    State.KillAura = false
+    State.AutoGuard = false
+    State.Fly = false
+    State.Noclip = false
+    print("[HalfPunch] Cleanup เรียบร้อย")
+end
+
+print("[HalfPunch] ✓ StarHub UI พร้อมทำงาน — กด RightControl เปิดเมนู")
