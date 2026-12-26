@@ -8,7 +8,7 @@ if game.PlaceId ~= PlaceId then
             env.__HPHubStop = nil
         end
     end
-    warn(("[Avellé] เกมไม่ถูกต้อง! สคริปต์นี้ใช้ได้เฉพาะ PlaceId %d (ปัจจุบัน: %d)"):format(PlaceId, game.PlaceId))
+    warn(("[vexari] เกมไม่ถูกต้อง! สคริปต์นี้ใช้ได้เฉพาะ PlaceId %d (ปัจจุบัน: %d)"):format(PlaceId, game.PlaceId))
     return
 end
 
@@ -731,8 +731,8 @@ local noClipConn = RunService.Stepped:Connect(function()
 end)
 
 local Window = Library:CreateWindow({
-    Title = "Avellé",
-    Footer = "Half Punch | ฉบับแปลไทย v1.0.0",
+    Title = "vexari",
+    Footer = "Half Punch |  v1.5.0",
     NotifySide = "Right",
     EnableSidebarResize = true,
 })
