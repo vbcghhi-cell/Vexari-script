@@ -8,7 +8,7 @@ if game.PlaceId ~= PlaceId then
             env.__HPHubStop = nil
         end
     end
-    warn(("[Avellé] Wrong game. This hub only runs on PlaceId %d (current: %d)."):format(PlaceId, game.PlaceId))
+    warn(("[Avellé] เกมไม่ถูกต้อง! สคริปต์นี้ใช้ได้เฉพาะ PlaceId %d (ปัจจุบัน: %d)"):format(PlaceId, game.PlaceId))
     return
 end
 
@@ -732,164 +732,164 @@ end)
 
 local Window = Library:CreateWindow({
     Title = "Avellé",
-    Footer = "HalfPunch | v1.0.0",
+    Footer = "Half Punch | ฉบับแปลไทย v1.0.0",
     NotifySide = "Right",
     EnableSidebarResize = true,
 })
 
 local Tabs = {
-    Combat = Window:AddTab("Combat", "sword"),
-    Movement = Window:AddTab("Movement", "zap"),
-    Power = Window:AddTab("Power", "activity"),
-    UI = Window:AddTab("UI Settings", "settings"),
+    Combat = Window:AddTab("ต่อสู้", "sword"),
+    Movement = Window:AddTab("การเคลื่อนที่", "zap"),
+    Power = Window:AddTab("พลัง", "activity"),
+    UI = Window:AddTab("ตั้งค่า UI", "settings"),
 }
 
 local killAuraBox = Tabs.Combat:AddLeftGroupbox("Kill Aura")
 killAuraBox:AddToggle("killAura", {
-    Text = "Enable Kill Aura",
+    Text = "เปิด Kill Aura",
     Default = false,
-    Tooltip = "Automatically attacks nearby enemies",
+    Tooltip = "โจมตีศัตรูที่อยู่ใกล้เคียงอัตโนมัติ",
 })
 killAuraBox:AddSlider("auraRange", {
-    Text = "Range",
+    Text = "ระยะ",
     Default = 10.5,
     Min = 3.0,
     Max = 30.0,
     Rounding = 1,
-    Tooltip = "Attack and detection radius",
+    Tooltip = "ระยะโจมตีและตรวจจับ",
 })
 killAuraBox:AddSlider("auraCooldown", {
-    Text = "Attack Cooldown (s)",
+    Text = "คูลดาวน์โจมตี (วิ)",
     Default = 0.13,
     Min = 0.05,
     Max = 1.0,
     Rounding = 2,
-    Tooltip = "Delay between each aura hit",
+    Tooltip = "หน่วงเวลาระหว่างการโจมตีแต่ละครั้ง",
 })
 killAuraBox:AddDropdown("auraTargetPart", {
-    Text = "Priority Target Part",
+    Text = "จุดเล็งเป้า",
     Default = "Head",
     Values = { "Head", "UpperTorso", "LowerTorso" },
-    Tooltip = "Body part the aura prioritises hitting first",
+    Tooltip = "ตำแหน่งที่จะโจมตีก่อน",
 })
 
-local defenseBox = Tabs.Combat:AddRightGroupbox("Defense")
+local defenseBox = Tabs.Combat:AddRightGroupbox("ป้องกัน")
 defenseBox:AddToggle("autoGuard", {
-    Text = "Auto High Guard Block",
+    Text = "ป้องกันการโจมตีอัตโนมัติ (High Guard)",
     Default = false,
-    Tooltip = "Automatically blocks incoming attacks with a high guard",
+    Tooltip = "ป้องกันการโจมตีที่เข้ามาด้วยการ์ดสูงอัตโนมัติ",
 })
 defenseBox:AddDivider()
 defenseBox:AddToggle("unbreakBalance", {
-    Text = "Unbreakable Balance",
+    Text = "ไม่เสีย Balance",
     Default = false,
-    Tooltip = "Prevents all knockdowns and balance loss",
+    Tooltip = "กันการล้มและเสีย Balance ทั้งหมด",
 })
 defenseBox:AddToggle("noWallSlam", {
-    Text = "No Wall Slam Damage",
+    Text = "ไม่กระแทกกำแพง",
     Default = false,
-    Tooltip = "Prevents wall collision damage from affecting you",
+    Tooltip = "กันความเสียหายจากการกระแทกกำแพง",
 })
 
-local flyBox = Tabs.Movement:AddLeftGroupbox("Fly")
+local flyBox = Tabs.Movement:AddLeftGroupbox("บิน")
 flyBox:AddToggle("fly", {
-    Text = "Enable Fly",
+    Text = "เปิดการบิน",
     Default = false,
-    Tooltip = "Activates the game's built-in fly system",
+    Tooltip = "เปิดใช้ระบบบินของเกม",
 })
 flyBox:AddSlider("flySpeed", {
-    Text = "Fly Speed",
+    Text = "ความเร็วบิน",
     Default = 45,
     Min = 10,
     Max = 300,
     Rounding = 0,
-    Tooltip = "Speed while flying",
+    Tooltip = "ความเร็วขณะบิน",
 })
 
-local moveBox = Tabs.Movement:AddLeftGroupbox("Movement Boost")
+local moveBox = Tabs.Movement:AddLeftGroupbox("เพิ่มการเคลื่อนที่")
 moveBox:AddToggle("movementBoost", {
-    Text = "Enable Movement Boost",
+    Text = "เปิดเพิ่มการเคลื่อนที่",
     Default = false,
-    Tooltip = "Applies speed and jump multipliers",
+    Tooltip = "ใช้ตัวคูณความเร็วและการกระโดด",
 })
 moveBox:AddSlider("speedMult", {
-    Text = "Speed Multiplier",
+    Text = "ตัวคูณความเร็ว",
     Default = 1.65,
     Min = 1.0,
     Max = 6.0,
     Rounding = 2,
-    Tooltip = "Multiplier applied to walk and sprint speed",
+    Tooltip = "ตัวคูณความเร็วเดินและวิ่ง",
 })
 moveBox:AddSlider("jumpMult", {
-    Text = "Jump Multiplier",
+    Text = "ตัวคูณกระโดด",
     Default = 1.5,
     Min = 1.0,
     Max = 6.0,
     Rounding = 2,
-    Tooltip = "Multiplier applied to jump velocity",
+    Tooltip = "ตัวคูณความเร็วกระโดด",
 })
 
-local airBox = Tabs.Movement:AddRightGroupbox("Air & Extras")
+local airBox = Tabs.Movement:AddRightGroupbox("กลางอากาศ & อื่น ๆ")
 airBox:AddToggle("airControl", {
-    Text = "Air Control",
+    Text = "ควบคุมกลางอากาศ",
     Default = false,
-    Tooltip = "Gives full directional control while airborne",
+    Tooltip = "ควบคุมทิศทางได้อิสระกลางอากาศ",
 })
 airBox:AddDivider()
 airBox:AddToggle("noClip", {
-    Text = "No Clip",
+    Text = "ทะลุกำแพง (Noclip)",
     Default = false,
-    Tooltip = "Walk through walls and terrain",
+    Tooltip = "เดินทะลุกำแพงและภูมิประเทศ",
 })
 
-local knockupBox = Tabs.Power:AddLeftGroupbox("Custom Knockup")
+local knockupBox = Tabs.Power:AddLeftGroupbox("แรงกระแทกกำหนดเอง")
 knockupBox:AddToggle("customKnockup", {
-    Text = "Enable Custom Knockup",
+    Text = "เปิดแรงกระแทกกำหนดเอง",
     Default = false,
-    Tooltip = "Modify outgoing hit power and incoming knockback",
+    Tooltip = "ปรับแรงโจมตีส่งออกและแรงรับที่เข้ามา",
 })
 knockupBox:AddSlider("outgoingSpeed", {
-    Text = "Outgoing Hit Speed",
+    Text = "ความเร็วส่งออก",
     Default = 90,
     Min = 5,
     Max = 300,
     Rounding = 0,
-    Tooltip = "Power/speed of your outgoing hits",
+    Tooltip = "พลัง/ความเร็วโจมตีส่งออก",
 })
 knockupBox:AddSlider("incomingMult", {
-    Text = "Incoming Knockback Mult",
+    Text = "ตัวคูณแรงรับ",
     Default = 0.2,
     Min = 0.0,
     Max = 1.0,
     Rounding = 2,
-    Tooltip = "0 = no knockback received, 1 = full",
+    Tooltip = "0 = ไม่รับแรงกระแทก, 1 = เต็มที่",
 })
 
-local miscBox = Tabs.Power:AddRightGroupbox("Misc")
+local miscBox = Tabs.Power:AddRightGroupbox("อื่น ๆ")
 miscBox:AddToggle("infiniteStamina", {
-    Text = "Infinite Stamina",
+    Text = " stamina ไม่ลด",
     Default = false,
-    Tooltip = "Stamina never depletes",
+    Tooltip = " stamina ไม่ลดลง",
 })
 
-local uiBox = Tabs.UI:AddLeftGroupbox("Interface")
+local uiBox = Tabs.UI:AddLeftGroupbox("อินเทอร์เฟซ")
 uiBox:AddToggle("showKeybinds", {
-    Text = "Show Keybinds",
+    Text = "แสดงปุ่มลัด",
     Default = false,
 })
 uiBox:AddToggle("compactUI", {
-    Text = "Compact UI",
+    Text = "UI แบบกะทัดรัด",
     Default = false,
 })
 uiBox:AddSlider("cornerRadius", {
-    Text = "Corner Radius",
+    Text = "รัศมีมุมโค้ง",
     Default = 0,
     Min = 0,
     Max = 20,
 })
 uiBox:AddDivider()
 uiBox:AddButton({
-    Text = "Unload",
+    Text = "ปิดสคริปต์",
     Func = function()
         Library:Unload()
     end,
