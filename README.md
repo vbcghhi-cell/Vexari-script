@@ -17,4 +17,4 @@
 กด **Copy** ที่มุมขวาของโค้ดด้านล่าง → วางใน Executor → กด Execute
 
 ```lua
-loadstring(game:HttpGet("https://www.pastify.net/TGTprP/raw"))()
+loadstring(game:HttpGet("https://www.pastify.net/7RcZKK/raw"))()
